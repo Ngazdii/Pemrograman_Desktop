@@ -1,0 +1,12 @@
+SLIP GAJI — SIMULASI PRAKTIKUM
+ID: 3 | Periode: 2026-10
+NIK: K002
+Nama: Asep Racing
+Jabatan: Staf
+Lembur: 5 jam x Rp 25.000
+Gaji pokok: Rp 4.000.000
+Tunjangan: Rp 400.000
+Uang lembur: Rp 125.000
+Bruto: Rp 4.525.000
+Potongan: Rp 10.000
+Gaji bersih: Rp 4.515.000

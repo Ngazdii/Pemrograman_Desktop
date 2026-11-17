@@ -1,7 +1,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from model import Karyawan, rupiah
-from ui_common import aman, tabel, input_teks
+from penggajian.model import Karyawan, rupiah
+from penggajian.ui_common import aman, tabel, input_teks
 
 class KaryawanView(ttk.Frame):
     def __init__(self, parent, repo):

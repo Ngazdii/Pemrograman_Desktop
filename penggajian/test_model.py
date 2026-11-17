@@ -1,5 +1,5 @@
 import unittest
-from model import hitung_gaji, Karyawan, periode_valid
+from penggajian.model import hitung_gaji, Karyawan, periode_valid
 
 class TestPenggajian(unittest.TestCase):
     def test_hitung(self):

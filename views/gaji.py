@@ -1,7 +1,7 @@
 from datetime import date
 from tkinter import ttk, StringVar
-from model import hitung_gaji, periode_valid, rupiah
-from ui_common import aman, input_teks
+from penggajian.model import hitung_gaji, periode_valid, rupiah
+from penggajian.ui_common import aman, input_teks
 
 class GajiView(ttk.Frame):
     def __init__(self,parent,karyawan_repo,gaji_repo):
