@@ -1,31 +1,57 @@
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
-from tkinter import filedialog
-import matplotlib.dates as mdates
-from datetime import datetime, timedelta
 import threading
 import time
+from datetime import datetime, timedelta
 
 class DataVisualizer:
     def __init__(self, root):
         self.root = root
-        self.root.title("Data Visualizer - Aplikasi Visualisasi Data")
-        self.root.geometry("1000x700")
+        self.root.title("Data Visualizer - Professional Data Visualization Tool")
+        self.root.geometry("1200x800")
         self.root.configure(bg="white")
 
+        # Initialize variables
+        self.current_data = None
+        self.annotations = []
+        self.realtime_data = []
+        self.max_points = 50
+
+        # Plot variables
+        self.frequency = tk.StringVar(value="D")
+        self.amplitude = tk.DoubleVar(value=1.0)
+        self.phase = tk.DoubleVar(value=0.0)
+        self.function_type = tk.StringVar(value="Sine")
+        self.line_color = tk.StringVar(value="blue")
+        self.line_style = tk.StringVar(value="-")
+        self.line_width = tk.DoubleVar(value=2.0)
+
+        # Setup all components
         self.setup_ui()
+        self.setup_plot()
         self.setup_controls()
         self.setup_data_controls()
-        self.setup_plot()
         self.setup_export_controls()
         self.setup_interactive_features()
         self.setup_theme_controls()
+        self.setup_status_bar()
 
+        # Setup menu and shortcuts
+        self.create_menu_bar()
+        self.setup_keyboard_shortcuts()
+
+        # Handle window closing
+        self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
+
+        # Initialize with default function plot
+        self.update_plot()
+        self.update_status("Ready - Load data or use function generator")
 
     def setup_ui(self):
         # Frame utama
@@ -271,45 +297,63 @@ class DataVisualizer:
         # Update plot
         self.update_plot()
 
+    
     def update_plot(self):
         # Clear plot sebelumnya
         self.ax.clear()
 
         # Parameter
         x = np.linspace(0, 10, 100)
-        freq = self.frequency.get()
-        amp = self.amplitude.get()
-        phase = self.phase.get()
-        func_type = self.function_type.get()
+        freq = 1.0
+        amp = float(self.amplitude.get())
+        phase = float(self.phase.get())
+        func_type = self.function_type.get().lower()
         color = self.line_color.get()
         style = self.line_style.get()
         width = self.line_width.get()
 
-        # Hitung y berdasarkan jenis fungsi (sama seperti sebelumnya)
+        # Hitung y berdasarkan jenis fungsi
         try:
-            if func_type == "sin":
+            if func_type in ("sin", "sine"):
                 y = amp * np.sin(freq * x + phase)
                 title = f"y = {amp} × sin({freq}x + {round(phase, 2)})"
-            elif func_type == "cos":
+
+            elif func_type in ("cos", "cosine"):
                 y = amp * np.cos(freq * x + phase)
                 title = f"y = {amp} × cos({freq}x + {round(phase, 2)})"
-            elif func_type == "tan":
+
+            elif func_type in ("tan", "tangent"):
                 y = amp * np.tan(freq * x + phase)
                 y = np.clip(y, -10, 10)
                 title = f"y = {amp} × tan({freq}x + {round(phase, 2)})"
-            elif func_type == "exp":
+
+            elif func_type in ("exp", "exponential"):
                 y = amp * np.exp(freq * (x - 5) + phase)
                 y = np.clip(y, 0, 100)
                 title = f"y = {amp} × exp({freq}(x-5) + {round(phase, 2)})"
-            elif func_type == "log":
+
+            elif func_type in ("log", "logarithm"):
                 y = amp * np.log(freq * x + 1) + phase
                 title = f"y = {amp} × log({freq}x + 1) + {round(phase, 2)}"
-        except:
+
+            else:
+                # Fungsi default jika pilihan tidak dikenali
+                y = amp * np.sin(freq * x + phase)
+                title = f"y = {amp} × sin({freq}x + {round(phase, 2)})"
+
+        except Exception as e:
+            print("Error menghitung fungsi:", e)
             y = amp * np.sin(freq * x + phase)
-            title = f"y = {amp} × sin({freq}x + {round(phase, 2)})"
+            title = "Default Sine Function"
 
         # Plot dengan style yang dipilih
-        self.ax.plot(x, y, linestyle=style, color=color, linewidth=width)
+        self.ax.plot(
+            x, y,
+            linestyle=style,
+            color=color,
+            linewidth=width
+        )
+
         self.ax.set_title(title, fontsize=14)
         self.ax.set_xlabel("X", fontsize=12)
         self.ax.set_ylabel("Y", fontsize=12)
@@ -317,6 +361,7 @@ class DataVisualizer:
 
         # Refresh canvas
         self.canvas.draw()
+
 
     def setup_data_controls(self):
         # Separator
@@ -1155,12 +1200,310 @@ class DataVisualizer:
         self.status_label.config(text=message)
         self.root.update_idletasks()
 
+    def create_menu_bar(self):
+        menubar = tk.Menu(self.root)
+        self.root.config(menu=menubar)
+
+        # File menu
+        file_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="File", menu=file_menu)
+        file_menu.add_command(label="Load Data CSV", command=self.load_data, accelerator="Ctrl+O")
+        file_menu.add_command(label="Generate Sample", command=self.generate_sample_data, accelerator="Ctrl+G")
+        file_menu.add_separator()
+        file_menu.add_command(label="Save Plot", command=self.save_plot, accelerator="Ctrl+S")
+        file_menu.add_command(label="Export Data", command=self.export_data_csv, accelerator="Ctrl+E")
+        file_menu.add_separator()
+        file_menu.add_command(label="Exit", command=self.on_closing, accelerator="Ctrl+Q")
+
+        # View menu
+        view_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="View", menu=view_menu)
+        view_menu.add_checkbutton(label="Show Grid", variable=self.show_grid, command=self.update_grid)
+        view_menu.add_checkbutton(label="Interactive Mode", variable=self.interactive_mode, command=self.toggle_interactive)
+        view_menu.add_checkbutton(label="Multiple Subplot", variable=self.use_subplot, command=self.toggle_subplot)
+        view_menu.add_separator()
+        view_menu.add_command(label="Clear Annotations", command=self.clear_annotations)
+        view_menu.add_command(label="Reset View", command=self.reset_view)
+
+        # Tools menu
+        tools_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="Tools", menu=tools_menu)
+        tools_menu.add_checkbutton(label="Real-time Mode", variable=self.realtime_active, command=self.toggle_realtime)
+        tools_menu.add_separator()
+        tools_menu.add_command(label="Statistics", command=self.show_statistics)
+        tools_menu.add_command(label="Data Info", command=self.show_data_info)
+
+        # Help menu
+        help_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="Help", menu=help_menu)
+        help_menu.add_command(label="Keyboard Shortcuts", command=self.show_shortcuts)
+        help_menu.add_command(label="About", command=self.show_about)
+
+    def setup_keyboard_shortcuts(self):
+        # Bind keyboard shortcuts
+        self.root.bind('<Control-o>', lambda e: self.load_data())
+        self.root.bind('<Control-g>', lambda e: self.generate_sample_data())
+        self.root.bind('<Control-s>', lambda e: self.save_plot())
+        self.root.bind('<Control-e>', lambda e: self.export_data_csv())
+        self.root.bind('<Control-q>', lambda e: self.on_closing())
+        self.root.bind('<F5>', lambda e: self.refresh_plot())
+        self.root.bind('<Escape>', lambda e: self.clear_annotations())
+
+    def reset_view(self):
+        if hasattr(self, 'ax'):
+            self.ax.relim()
+            self.ax.autoscale()
+            self.canvas.draw()
+
+    def refresh_plot(self):
+        if hasattr(self, 'current_data') and self.current_data is not None:
+            self.plot_data_advanced()
+        else:
+            self.update_plot()
+
+    def show_statistics(self):
+        if self.current_data is None:
+            messagebox.showwarning("Peringatan", "Tidak ada data untuk ditampilkan statistiknya!")
+            return
+
+        numeric_columns = self.current_data.select_dtypes(include=[np.number]).columns
+        if len(numeric_columns) == 0:
+            messagebox.showinfo("Info", "Tidak ada kolom numerik dalam data!")
+            return
+
+        # Create statistics window
+        stats_window = tk.Toplevel(self.root)
+        stats_window.title("Statistik Data")
+        stats_window.geometry("600x400")
+        stats_window.configure(bg="white")
+
+        # Text widget with scrollbar
+        text_frame = tk.Frame(stats_window)
+        text_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+
+        stats_text = tk.Text(text_frame, wrap=tk.WORD, font=("Courier", 10))
+        scrollbar = tk.Scrollbar(text_frame)
+
+        stats_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        stats_text.config(yscrollcommand=scrollbar.set)
+        scrollbar.config(command=stats_text.yview)
+
+        # Generate statistics
+        stats_info = "STATISTIK DATA\n" + "="*50 + "\n\n"
+        stats_info += f"Jumlah baris: {len(self.current_data)}\n"
+        stats_info += f"Jumlah kolom: {len(self.current_data.columns)}\n\n"
+
+        for col in numeric_columns:
+            stats_info += f"KOLOM: {col}\n" + "-"*30 + "\n"
+            data_col = self.current_data[col].dropna()
+            stats_info += f"Count: {len(data_col)}\n"
+            stats_info += f"Mean: {data_col.mean():.4f}\n"
+            stats_info += f"Std: {data_col.std():.4f}\n"
+            stats_info += f"Min: {data_col.min():.4f}\n"
+            stats_info += f"25%: {data_col.quantile(0.25):.4f}\n"
+            stats_info += f"50%: {data_col.median():.4f}\n"
+            stats_info += f"75%: {data_col.quantile(0.75):.4f}\n"
+            stats_info += f"Max: {data_col.max():.4f}\n\n"
+
+        stats_text.insert(tk.END, stats_info)
+        stats_text.config(state=tk.DISABLED)
+
+    def show_data_info(self):
+        if self.current_data is None:
+            messagebox.showwarning("Peringatan", "Tidak ada data yang dimuat!")
+            return
+
+        rows, cols = self.current_data.shape
+        numeric_cols = len(self.current_data.select_dtypes(include=[np.number]).columns)
+        text_cols = len(self.current_data.select_dtypes(include=['object']).columns)
+
+        info = f"""INFORMASI DATA:
+
+    Dimensi: {rows} baris × {cols} kolom
+    Kolom numerik: {numeric_cols}
+    Kolom teks: {text_cols}
+
+    KOLOM YANG TERSEDIA:
+    {', '.join(self.current_data.columns.tolist())}
+
+    SAMPLE DATA (5 baris pertama):
+    {self.current_data.head().to_string()}"""
+
+        messagebox.showinfo("Informasi Data", info)
+
+    def show_shortcuts(self):
+        shortcuts = """KEYBOARD SHORTCUTS:
+
+    Ctrl+O - Load Data CSV
+    Ctrl+G - Generate Sample Data
+    Ctrl+S - Save Plot
+    Ctrl+E - Export Data CSV
+    Ctrl+Q - Exit Application
+    F5 - Refresh Plot
+    Esc - Clear Annotations
+
+    MOUSE INTERACTION:
+    - Click pada plot (saat Interactive Mode aktif) untuk menambah annotation
+    - Gunakan toolbar untuk zoom, pan, dan navigasi plot"""
+
+        messagebox.showinfo("Keyboard Shortcuts", shortcuts)
+
+    def show_about(self):
+        about_text = """DATA VISUALIZER v1.0
+
+    Aplikasi visualisasi data interaktif yang dibuat dengan:
+    - Python 3.x
+    - Tkinter (GUI Framework)
+    - Matplotlib (Plotting Library)
+    - NumPy & Pandas (Data Processing)
+
+    Fitur Utama:
+    ✓ Visualisasi fungsi matematika real-time
+    ✓ Import dan visualisasi data CSV
+    ✓ Multiple plot types (line, scatter, bar, histogram, box)
+    ✓ Real-time data simulation
+    ✓ Interactive annotations
+    ✓ Export plot dalam berbagai format
+    ✓ Multiple themes dan color schemes
+
+    Developed for educational purposes."""
+
+        messagebox.showinfo("About Data Visualizer", about_text)
+
+    def on_closing(self):
+        if self.realtime_active.get():
+            self.realtime_active.set(False)
+
+        if messagebox.askokcancel("Exit", "Apakah Anda yakin ingin keluar?"):
+            self.root.destroy()
+
+    def safe_execute(self, func, error_message="An error occurred"):
+        """Wrapper untuk menjalankan fungsi dengan error handling yang baik"""
+        try:
+            return func()
+        except Exception as e:
+            error_details = f"{error_message}\n\nTechnical details:\n{str(e)}"
+            messagebox.showerror("Error", error_details)
+            self.update_status(f"Error: {error_message}")
+            return None
+
+    def validate_data_requirements(self, min_numeric_cols=1):
+        """Validasi apakah data memenuhi requirements minimum"""
+        if self.current_data is None:
+            messagebox.showwarning("Data Required", "Please load or generate data first!")
+            return False
+
+        numeric_columns = self.current_data.select_dtypes(include=[np.number]).columns
+        if len(numeric_columns) < min_numeric_cols:
+            messagebox.showwarning(
+                "Insufficient Data", 
+                f"At least {min_numeric_cols} numeric column(s) required!"
+            )
+            return False
+
+        return True
+
+    # Update method plot_data_advanced dengan error handling:
+    def plot_data_advanced(self):
+        if not self.validate_data_requirements():
+            return
+
+        def _plot():
+            start_time = time.time()
+            self.update_status("Plotting data...")
+
+            # Clear plot
+            self.ax.clear()
+
+            numeric_columns = self.current_data.select_dtypes(include=[np.number]).columns
+            date_columns = self.current_data.select_dtypes(include=['datetime64']).columns
+
+            plot_type = self.plot_type.get()
+            colors = self.get_colors(len(numeric_columns))
+
+            if plot_type == "line":
+                if len(date_columns) > 0 and len(numeric_columns) > 0:
+                    date_col = date_columns[0]
+                    for i, col in enumerate(numeric_columns[:3]):
+                        self.ax.plot(
+                            self.current_data[date_col], 
+                            self.current_data[col], 
+                            color=colors[i],
+                            label=col,
+                            linewidth=2
+                        )
+                    self.ax.set_xlabel('Tanggal')
+                    self.ax.legend()
+                elif len(numeric_columns) >= 1:
+                    col = numeric_columns[0]
+                    self.ax.plot(self.current_data[col], color=colors[0], linewidth=2)
+                    self.ax.set_xlabel('Index')
+                    self.ax.set_ylabel(col)
+
+            elif plot_type == "scatter":
+                if len(numeric_columns) >= 2:
+                    x_col, y_col = numeric_columns[0], numeric_columns[1]
+                    self.ax.scatter(
+                        self.current_data[x_col], 
+                        self.current_data[y_col],
+                        alpha=0.6,
+                        s=50,
+                        c=colors[0]
+                    )
+                    self.ax.set_xlabel(x_col)
+                    self.ax.set_ylabel(y_col)
+
+            elif plot_type == "bar":
+                if len(numeric_columns) >= 1:
+                    col = numeric_columns[0]
+                    data_sample = self.current_data[col].head(20)
+                    self.ax.bar(range(len(data_sample)), data_sample, color=colors[0])
+                    self.ax.set_xlabel('Index')
+                    self.ax.set_ylabel(col)
+
+            elif plot_type == "histogram":
+                if len(numeric_columns) >= 1:
+                    col = numeric_columns[0]
+                    self.ax.hist(
+                        self.current_data[col].dropna(), 
+                        bins=30, 
+                        alpha=0.7, 
+                        color=colors[0],
+                        edgecolor='black'
+                    )
+                    self.ax.set_xlabel(col)
+                    self.ax.set_ylabel('Frekuensi')
+
+            elif plot_type == "box":
+                if len(numeric_columns) >= 1:
+                    data_to_plot = [self.current_data[col].dropna() for col in numeric_columns[:5]]
+                    labels = numeric_columns[:5].tolist()
+                    bp = self.ax.boxplot(data_to_plot, labels=labels, patch_artist=True)
+                    for patch, color in zip(bp['boxes'], colors):
+                        patch.set_facecolor(color)
+                    self.ax.set_ylabel('Nilai')
+                    plt.setp(self.ax.xaxis.get_majorticklabels(), rotation=45)
+
+            self.ax.set_title(f'{plot_type.title()} Plot')
+            if self.show_grid.get():
+                self.ax.grid(True, alpha=0.3)
+
+            self.fig.tight_layout()
+            self.canvas.draw()
+
+            self.update_performance_info(start_time)
+            self.update_status("Plot ready")
+
+        self.safe_execute(_plot, "Failed to plot data")
+
     def update_performance_info(self, start_time):
         end_time = time.time()
         duration = (end_time - start_time) * 1000  # Convert to ms
         self.perf_label.config(text=f"Render time: {duration:.1f}ms")
 
-# Membuat dan menjalankan aplikasi
+# Main execution
 if __name__ == "__main__":
     root = tk.Tk()
     app = DataVisualizer(root)
